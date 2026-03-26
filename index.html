@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hội Nhậu Online - Chốt Kèo</title>
+    <style>
+        :root { --main: #e67e22; --dark: #d35400; --bg: #fdf2e9; --error: #e74c3c; }
+        body { background: var(--bg); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; padding: 20px; margin: 0; }
+        .card { background: white; width: 100%; max-width: 450px; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); border-top: 8px solid var(--main); }
+        h1 { color: var(--dark); text-align: center; margin-bottom: 5px; }
+        .sub { text-align: center; color: #7f8c8d; font-size: 13px; margin-bottom: 20px; }
+        
+        .form-row { display: flex; gap: 10px; margin-bottom: 12px; }
+        .form-group { flex: 1; margin-bottom: 12px; }
+        label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #5d4037; }
+        
+        input, select, button { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ddd; box-sizing: border-box; font-size: 15px; outline: none; }
+        input:focus { border-color: var(--main); background: #fffcf9; }
+        
+        .btn-primary { background: var(--main); color: white; border: none; font-weight: bold; cursor: pointer; margin-top: 5px; transition: 0.2s; }
+        .btn-primary:hover { background: var(--dark); transform: translateY(-1px); }
+
+        hr { border: 0; border-top: 1px solid #eee; margin: 25px 0; }
+        
+        .item { background: #fffcf4; padding: 15px; border-radius: 12px; margin-bottom: 12px; border-left: 5px solid var(--main); position: relative; border: 1px solid #f9ebe0; }
+        .m-name { font-weight: bold; color: var(--dark); font-size: 16px; display: flex; align-items: center; gap: 5px; }
+        .m-time { font-size: 13px; color: var(--main); font-weight: bold; margin: 5px 0; }
+        .m-info { font-size: 14px; color: #555; }
+        .m-note { font-size: 12px; color: #95a5a6; font-style: italic; margin-top: 5px; }
+        
+        .owner-badge { background: #27ae60; color: white; font-size: 10px; padding: 2px 6px; border-radius: 10px; }
+        .btn-del { position: absolute; top: 12px; right: 12px; background: #fff; border: 1px solid #ffcccc; color: var(--error); padding: 4px 8px; font-size: 11px; width: auto; cursor: pointer; border-radius: 5px; }
+        .btn-del:hover { background: #fee; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>🍻 ĐI NHẬU KHÔNG?</h1>
+    <p class="sub">Mỗi người chỉ được sửa phần của mình thôi nhé!</p>
+    
+    <form id="beerForm">
+        <div class="form-group">
+            <label>Danh tính:</label>
+            <input type="text" id="name" placeholder="Tên của bạn..." required>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Ngày:</label>
+                <input type="date" id="date" required>
+            </div>
+            <div class="form-group">
+                <label>Giờ:</label>
+                <input type="time" id="time" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Tửu lượng:</label>
+            <select id="level">
+                <option>Sương sương</option>
+                <option>Bất bại</option>
+                <option>Chỉ phá mồi</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Ghi chú:</label>
+            <input type="text" id="note" placeholder="Ví dụ: Đừng ai rủ e về sớm">
+        </div>
+        <button type="submit" id="btnSubmit" class="btn-primary">XÁC NHẬN BÁO DANH</button>
+    </form>
+
+    <hr>
+    <h3 id="listTitle">📋 Danh sách (0)</h3>
+    <div id="memberList">Đang kết nối...</div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // Firebase Config của bạn
+    const firebaseConfig = {
+        apiKey: "AIzaSyDtwQeujQNc9pP_HsGjd5iF51WAlv_OaBY",
+        authDomain: "chonngay-bc2ef.firebaseapp.com",
+        projectId: "chonngay-bc2ef",
+        storageBucket: "chonngay-bc2ef.firebasestorage.app",
+        messagingSenderId: "326020235650",
+        appId: "1:326020235650:web:17b0f32a3ebc0a28fd4f9b",
+        measurementId: "G-NJ0959QNGS"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const colRef = collection(db, "danh_sach_nhau");
+
+    // Tạo hoặc lấy ID máy hiện tại
+    let myId = localStorage.getItem('nhau_user_id');
+    if (!myId) {
+        myId = 'user_' + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem('nhau_user_id', myId);
+    }
+
+    const form = document.getElementById('beerForm');
+
+    // Gửi dữ liệu
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btnSubmit');
+        btn.disabled = true;
+        btn.innerText = "Đang lưu...";
+
+        try {
+            await addDoc(colRef, {
+                name: document.getElementById('name').value,
+                date: document.getElementById('date').value,
+                time: document.getElementById('time').value,
+                level: document.getElementById('level').value,
+                note: document.getElementById('note').value,
+                ownerId: myId, // Lưu ID để nhận diện "chính chủ"
+                createdAt: new Date()
+            });
+            form.reset();
+            alert("Đã báo danh thành công!");
+        } catch (err) { alert("Lỗi kết nối Firebase!"); }
+        
+        btn.disabled = false;
+        btn.innerText = "XÁC NHẬN BÁO DANH";
+    });
+
+    // Hiển thị danh sách Real-time
+    const q = query(colRef, orderBy("createdAt", "desc"));
+    onSnapshot(q, (snapshot) => {
+        const listDiv = document.getElementById('memberList');
+        document.getElementById('listTitle').innerText = `📋 Danh sách (${snapshot.size})`;
+        listDiv.innerHTML = "";
+        
+        snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const docId = docSnap.id;
+            const isMe = data.ownerId === myId; // Kiểm tra xem có phải mình không
+
+            const div = document.createElement('div');
+            div.className = "item";
+            div.innerHTML = `
+                <div class="m-name">${data.name} ${isMe ? '<span class="owner-badge">Bạn</span>' : ''}</div>
+                <div class="m-time">⏰ ${data.time} ngày ${data.date.split('-').reverse().join('/')}</div>
+                <div class="m-info">🍺 Tửu lượng: ${data.level}</div>
+                <div class="m-note">💬 "${data.note || 'Sẵn sàng!'}"</div>
+                ${isMe ? `<button class="btn-del" onclick="xoaKeo('${docId}')">Hủy/Sửa</button>` : ''}
+            `;
+            listDiv.appendChild(div);
+        });
+    });
+
+    // Hàm xóa cho bạn bè
+    window.xoaKeo = async (id) => {
+        if(confirm("Bạn muốn hủy bình chọn này để nhập lại?")) {
+            await deleteDoc(doc(db, "danh_sach_nhau", id));
+        }
+    };
+</script>
+</body>
+</html>
